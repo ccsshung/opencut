@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use gpui::{
     px, size, App, AppContext, Application, Bounds, SharedString, TitlebarOptions, WindowBounds,
     WindowOptions,
@@ -9,11 +11,18 @@ mod theme;
 
 use shell::Shell;
 
+static WINDOW_FAILED: AtomicBool = AtomicBool::new(false);
+
 fn main() {
     #[cfg(target_os = "linux")]
     {
-        let is_wsl = std::fs::read_to_string("/proc/sys/kernel/osrelease")
-            .is_ok_and(|release| release.to_ascii_lowercase().contains("microsoft"));
+        let osrelease = std::fs::read_to_string("/proc/sys/kernel/osrelease");
+        if let Err(error) = &osrelease {
+            eprintln!("opencut: cannot read /proc/sys/kernel/osrelease, assuming not WSL: {error}");
+        }
+
+        let is_wsl =
+            osrelease.is_ok_and(|release| release.to_ascii_lowercase().contains("microsoft"));
         let x11_configured =
             std::env::var_os("DISPLAY").is_some_and(|display| !display.is_empty());
         let wayland_configured =
@@ -32,7 +41,7 @@ fn main() {
 
     Application::new().run(|cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(960.), px(600.)), cx);
-        cx.open_window(
+        let window = cx.open_window(
             WindowOptions {
                 titlebar: Some(TitlebarOptions {
                     title: Some(SharedString::from("OpenCut")),
@@ -51,7 +60,16 @@ fn main() {
                     Shell::new(cx)
                 })
             },
-        )
-        .expect("failed to open the main window");
+        );
+
+        if let Err(error) = window {
+            eprintln!("opencut: failed to open the main window: {error}");
+            WINDOW_FAILED.store(true, Ordering::Relaxed);
+            cx.quit();
+        }
     });
+
+    if WINDOW_FAILED.load(Ordering::Relaxed) {
+        std::process::exit(1);
+    }
 }

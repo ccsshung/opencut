@@ -16,13 +16,23 @@ tasks:
       set +a
       : "${R2_BUCKET:?Set R2_BUCKET in .env.local}"
 
+      uploaded=0
       for file in "$root"/brand/marks/*.svg; do
+        [ -f "$file" ] || continue
+
         bun run --cwd apps/web wrangler r2 object put \
           "$R2_BUCKET/${file##*/}" \
           --file "$file" \
           --content-type 'image/svg+xml' \
           --remote
+
+        uploaded=$((uploaded + 1))
       done
+
+      if [ "$uploaded" -eq 0 ]; then
+        echo 'No SVGs found in brand/marks, nothing was uploaded.' >&2
+        exit 1
+      fi
     inputs:
       - 'brand/marks/*.svg'
       - 'apps/web/package.json'
