@@ -25,4 +25,6 @@ tasks:
       - '/Cargo.toml'
       - '/Cargo.lock'
     outputs:
-      - '/target/release/opencut-desktop'
+      # Wildcard matches both the unix binary and the Windows `.exe` so the
+      # task's output is found on every CI runner.
+      - '/target/release/opencut-desktop*'
